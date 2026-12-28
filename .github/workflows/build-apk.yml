@@ -25,6 +25,36 @@ jobs:
           channel: stable
           cache: true
 
+      # The Gradle wrapper (gradlew, used by `flutter build apk`) downloads the
+      # Gradle 8.12 distribution from services.gradle.org on first run. That
+      # download has been failing on the runner with "Network is unreachable",
+      # which kills the build before any Gradle work starts.
+      # Fix: pre-install Gradle 8.12 with gradle/actions/setup-gradle AND
+      # pre-seed the exact folder the wrapper looks for, so gradlew finds a
+      # complete distribution and never tries to download it itself.
+      - name: Set up Gradle 8.12 (pre-installed, cached)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.12"
+          cache: true
+
+      - name: Pre-seed Gradle wrapper distribution (skip gradlew download)
+        run: |
+          DIST_DIR="$HOME/.gradle/wrapper/dists/gradle-8.12-all/ejduaidbjup3bmmkhw3rie4zb"
+          mkdir -p "$DIST_DIR"
+          if [ -f "$DIST_DIR/gradle-8.12-all.zip.ok" ]; then
+            echo "Gradle distribution already cached, skipping download."
+          else
+            # curl retries the download up to 5 times on transient network
+            # failures instead of failing the whole build on one bad attempt.
+            curl --retry 5 --retry-all-errors --retry-delay 10 -L \
+              -o "$DIST_DIR/gradle-8.12-all.zip" \
+              "https://services.gradle.org/distributions/gradle-8.12-all.zip"
+            unzip -q -o "$DIST_DIR/gradle-8.12-all.zip" -d "$DIST_DIR"
+            touch "$DIST_DIR/gradle-8.12-all.zip.ok"
+          fi
+          ls "$DIST_DIR/gradle-8.12/bin/gradle"
+
       - name: Install dependencies
         run: flutter pub get
 
